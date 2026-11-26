@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import type { Plugin } from 'vite'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 function localNetlifyApiPlugin(): Plugin {
   return {
@@ -12,13 +14,13 @@ function localNetlifyApiPlugin(): Plugin {
         const pathname = urlObj.pathname;
 
         const routeMap: Record<string, string> = {
-          '/api/auth-login': './netlify/functions/auth-login.mjs',
-          '/api/tenants': './netlify/functions/auth-tenants.mjs',
-          '/api/client-data': './netlify/functions/client-data.mjs',
+          '/api/auth-login': 'netlify/functions/auth-login.mjs',
+          '/api/tenants': 'netlify/functions/auth-tenants.mjs',
+          '/api/client-data': 'netlify/functions/client-data.mjs',
         };
 
-        const handlerFile = routeMap[pathname];
-        if (!handlerFile) {
+        const handlerRelPath = routeMap[pathname];
+        if (!handlerRelPath) {
           return next();
         }
 
@@ -28,7 +30,8 @@ function localNetlifyApiPlugin(): Plugin {
             chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
           }
           const bodyStr = Buffer.concat(chunks).toString('utf8');
-          const mod = await import(handlerFile);
+          const absPath = path.resolve(process.cwd(), handlerRelPath);
+          const mod = await import(`${pathToFileURL(absPath).href}?t=${Date.now()}`);
           const queryStringParameters: Record<string, string> = {};
           urlObj.searchParams.forEach((value, key) => {
             queryStringParameters[key] = value;

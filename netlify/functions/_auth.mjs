@@ -2,7 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const JWT_SECRET = process.env.SOLOECIA_JWT_SECRET || 'soloecia-agritech-jwt-secret-2026-prod';
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  process.env.SOLOECIA_JWT_SECRET ||
+  'soloecia-agritech-jwt-secret-2026-prod';
 
 function base64UrlEncode(input) {
   return Buffer.from(input).toString('base64url');
@@ -66,8 +69,21 @@ export function extractBearerToken(headers = {}) {
 export function resolveServerDataPath(...segments) {
   const candidates = [
     path.join(process.cwd(), 'server-data', ...segments),
-    path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..', 'server-data', ...segments),
+    path.join('/var/task', 'server-data', ...segments),
   ];
+
+  // Safe ESM fallback (only when import.meta.url is defined, e.g. native ESM / Vitest)
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.url) {
+      const fileDir = path.dirname(
+        decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1')
+      );
+      candidates.push(path.join(fileDir, '..', '..', 'server-data', ...segments));
+    }
+  } catch {
+    // Ignored in CJS-bundled Lambda runtimes
+  }
+
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
