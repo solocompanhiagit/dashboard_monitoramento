@@ -167,10 +167,10 @@ export const Tab2FoliarBalance: React.FC<Tab2FoliarBalanceProps> = ({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-bold">
-                Índice de Balanço Foliar (Ordem de Limitação Nutricional)
+                Índice de Desvio ao Centro Ideal ({filters.cultura})
               </h2>
               <p className="text-xs text-slate-400">
-                Desvio percentual ao centro ideal ({filters.cultura}) • Esquerda = maior carência
+                Desvio percentual relativo ao centro da faixa de suficiência • Esquerda = maior carência
               </p>
             </div>
           </div>

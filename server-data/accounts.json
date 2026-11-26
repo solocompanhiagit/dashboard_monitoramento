@@ -1,0 +1,93 @@
+[
+  {
+    "id": "USR-BOAVISTA",
+    "email": "boavista@produtor.soloecia.com.br",
+    "accessCode": "SOLO-BOAVISTA",
+    "aliases": [
+      "PRODUTOR-01"
+    ],
+    "name": "Agropecuária Boa Vista",
+    "role": "cliente",
+    "tenant_ids": [
+      "CLI-BOAVISTA"
+    ],
+    "passwordHash": "d5ac0b83c0e7809f4f519e7acd9566028edb7dbed9fff2392b5fddb2f5cab7dc"
+  },
+  {
+    "id": "USR-SANTAFE",
+    "email": "santafe@produtor.soloecia.com.br",
+    "accessCode": "SOLO-SANTAFE",
+    "aliases": [
+      "PRODUTOR-02"
+    ],
+    "name": "Grupo Agrícola Santa Fé",
+    "role": "cliente",
+    "tenant_ids": [
+      "CLI-SANTAFE"
+    ],
+    "passwordHash": "d5ac0b83c0e7809f4f519e7acd9566028edb7dbed9fff2392b5fddb2f5cab7dc"
+  },
+  {
+    "id": "USR-GROWER",
+    "email": "grower@produtor.soloecia.com.br",
+    "accessCode": "SOLO-GROWER",
+    "aliases": [
+      "PRODUTOR-03"
+    ],
+    "name": "Estação de Pesquisa Grower",
+    "role": "cliente",
+    "tenant_ids": [
+      "CLI-GROWER"
+    ],
+    "passwordHash": "d5ac0b83c0e7809f4f519e7acd9566028edb7dbed9fff2392b5fddb2f5cab7dc"
+  },
+  {
+    "id": "USR-CERRADO",
+    "email": "cerrado@produtor.soloecia.com.br",
+    "accessCode": "SOLO-CERRADO",
+    "aliases": [
+      "PRODUTOR-SOLO"
+    ],
+    "name": "Fazenda Cerrado Solo Puro",
+    "role": "cliente",
+    "tenant_ids": [
+      "CLI-CERRADO-SOLO"
+    ],
+    "passwordHash": "90948542797934c1ef00fb86539fead3e2564b088988c03cc5e2c6fa2cb12da5"
+  },
+  {
+    "id": "USR-CONSULTOR",
+    "email": "consultor@soloecia.com.br",
+    "accessCode": "CONSULTOR-GO",
+    "aliases": [
+      "CONSULTOR-01"
+    ],
+    "name": "Eng. Agr. Consultor (Carteira GO)",
+    "role": "consultor",
+    "tenant_ids": [
+      "CLI-BOAVISTA",
+      "CLI-SANTAFE",
+      "CLI-GROWER"
+    ],
+    "passwordHash": "8617eeb166a76073c9f8edf993e98ee260598997614221d1ad89a7d04ed8f156"
+  },
+  {
+    "id": "USR-ADMIN",
+    "email": "admin@soloecia.com.br",
+    "accessCode": "ADMIN-SOLOECIA",
+    "aliases": [
+      "ADMIN-LAB"
+    ],
+    "name": "Administração Laboratório Solo & Cia",
+    "role": "admin",
+    "tenant_ids": [
+      "CLI-BOAVISTA",
+      "CLI-GROWER",
+      "CLI-CHAPADAO",
+      "CLI-SANTAFE",
+      "CLI-CESB",
+      "CLI-CERRADO-SOLO"
+    ],
+    "passwordHash": "44710f8a856441fc68edad938e545d07607e5c1b71f0a9e0cbbec1b77dd7c817"
+  }
+]

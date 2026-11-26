@@ -1,0 +1,120 @@
+[
+  {
+    "id": "CLI-BOAVISTA",
+    "nome": "Agropecuária Boa Vista",
+    "codigoAcesso": "SOLO-BOAVISTA",
+    "municipioBase": "Cristalina - GO",
+    "propriedades": [
+      "Fazenda Boa Vista • Pivôs Norte",
+      "Fazenda Água Limpa • Pivôs Sul"
+    ],
+    "countsByType": {
+      "PECÍOLO": 653,
+      "FOLHA": 353,
+      "SOLO": 114,
+      "SOLUÇÃO": 85,
+      "NEMATÓIDE": 0,
+      "BIOLÓGICA": 0,
+      "IQS": 0
+    },
+    "totalLaudos": 1205
+  },
+  {
+    "id": "CLI-GROWER",
+    "nome": "Estação de Pesquisa Grower",
+    "codigoAcesso": "SOLO-GROWER",
+    "municipioBase": "Rio Verde - GO",
+    "propriedades": [
+      "Estação Grower • Gleba Experimental"
+    ],
+    "countsByType": {
+      "PECÍOLO": 456,
+      "FOLHA": 500,
+      "SOLO": 5,
+      "SOLUÇÃO": 0,
+      "NEMATÓIDE": 0,
+      "BIOLÓGICA": 0,
+      "IQS": 0
+    },
+    "totalLaudos": 961
+  },
+  {
+    "id": "CLI-CHAPADAO",
+    "nome": "Fazenda Chapadão Agrícola",
+    "codigoAcesso": "SOLO-CHAPADAO",
+    "municipioBase": "Montividiu - GO",
+    "propriedades": [
+      "Fazenda Chapadão • Sede",
+      "Fazenda Horizonte • Irrigada"
+    ],
+    "countsByType": {
+      "PECÍOLO": 352,
+      "FOLHA": 173,
+      "SOLO": 2,
+      "SOLUÇÃO": 0,
+      "NEMATÓIDE": 0,
+      "BIOLÓGICA": 0,
+      "IQS": 0
+    },
+    "totalLaudos": 527
+  },
+  {
+    "id": "CLI-SANTAFE",
+    "nome": "Grupo Agrícola Santa Fé",
+    "codigoAcesso": "SOLO-SANTAFE",
+    "municipioBase": "Jataí - GO",
+    "propriedades": [
+      "Fazenda Santa Fé • Matrizes",
+      "Fazenda São José • Talhões"
+    ],
+    "countsByType": {
+      "PECÍOLO": 186,
+      "FOLHA": 195,
+      "SOLO": 94,
+      "SOLUÇÃO": 0,
+      "NEMATÓIDE": 0,
+      "BIOLÓGICA": 0,
+      "IQS": 0
+    },
+    "totalLaudos": 475
+  },
+  {
+    "id": "CLI-CESB",
+    "nome": "Consórcio Experimental CESB",
+    "codigoAcesso": "SOLO-CESB",
+    "municipioBase": "Goiânia - GO",
+    "propriedades": [
+      "Campo Experimental 34",
+      "Área Referência CESB"
+    ],
+    "countsByType": {
+      "PECÍOLO": 141,
+      "FOLHA": 6,
+      "SOLO": 0,
+      "SOLUÇÃO": 0,
+      "NEMATÓIDE": 0,
+      "BIOLÓGICA": 0,
+      "IQS": 0
+    },
+    "totalLaudos": 147
+  },
+  {
+    "id": "CLI-CERRADO-SOLO",
+    "nome": "Fazenda Cerrado Solo Puro",
+    "codigoAcesso": "SOLO-CERRADO-SOLO",
+    "municipioBase": "Mineiros - GO",
+    "propriedades": [
+      "Fazenda Cerrado • Talhões Abertura"
+    ],
+    "countsByType": {
+      "PECÍOLO": 0,
+      "FOLHA": 0,
+      "SOLO": 36,
+      "SOLUÇÃO": 0,
+      "NEMATÓIDE": 0,
+      "BIOLÓGICA": 0,
+      "IQS": 0
+    },
+    "totalLaudos": 36
+  }
+]

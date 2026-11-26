@@ -1,5 +1,12 @@
 import React, { useMemo } from 'react';
 import {
+  AlertTriangle,
+  Layers,
+  PieChart as PieIcon,
+  Scale,
+  ShieldCheck,
+} from 'lucide-react';
+import {
   Bar,
   BarChart,
   CartesianGrid,
@@ -10,22 +17,21 @@ import {
   PolarRadiusAxis,
   Radar,
   RadarChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { Layers, PieChart as PieIcon, Scale, ShieldCheck } from 'lucide-react';
 import { FilterState, NutrientEvaluation } from '../types/schema';
+import { aggregateGranulometry } from '../utils/chemistry';
 import { formatNumberPtBR, formatPercentPtBR } from '../utils/formatters';
 import { MatrixSampleItem } from './Tab4SampleMatrix';
 
 interface Tab2SoilFertilityProfileProps {
   filters: FilterState;
   evaluations: NutrientEvaluation[];
-  clientSoilRecords: MatrixSampleItem[]; // Scoped to active client + property + texture
-  activeRecords: MatrixSampleItem[]; // Either group or single inspected sample
+  clientSoilRecords: MatrixSampleItem[];
+  activeRecords: MatrixSampleItem[];
   isDark: boolean;
 }
 
@@ -38,7 +44,6 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
 }) => {
   const isSingleSample = filters.amostraMode !== 'GROUP_AVG' && activeRecords.length === 1;
 
-  // Compute averages helper
   const computeAvg = (rows: MatrixSampleItem[], code: string): number | null => {
     let sum = 0;
     let cnt = 0;
@@ -52,55 +57,73 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
     return cnt > 0 ? Number((sum / cnt).toFixed(2)) : null;
   };
 
-  // 1. Radar de Fertilidade & Equilíbrio Químico do Solo (normalized vs ideal midpoint)
+  // Phase 1.1: Strict 100%-closed granulometry aggregation (only valid 3-fraction rows)
+  const granSummary = useMemo(() => {
+    const samples = activeRecords.map((r) => ({
+      argila: r.nutrients.Argila ?? null,
+      silte: r.nutrients.Silte ?? null,
+      areia: r.nutrients.Areia ?? null,
+      valid:
+        r.nutrients.Argila !== null &&
+        r.nutrients.Argila !== undefined &&
+        r.nutrients.Silte !== null &&
+        r.nutrients.Silte !== undefined &&
+        r.nutrients.Areia !== null &&
+        r.nutrients.Areia !== undefined,
+    }));
+    return aggregateGranulometry(samples);
+  }, [activeRecords]);
+
+  // Phase 2.4: Soil Fertility Radar with unclipped real % in tooltip
   const soilRadarData = useMemo(() => {
     const priorityCodes = ['pH (CaCl2)', 'V', 'Ca', 'Mg', 'K_1', 'P(mel)', 'S', 'M.O', 'B', 'Zn'];
     return evaluations
       .filter((e) => priorityCodes.includes(e.code) && e.radarNormalized !== null)
-      .map((e) => ({
-        subject: e.code === 'pH (CaCl2)' ? 'pH' : e.code === 'K_1' ? 'K' : e.code === 'P(mel)' ? 'P' : e.code,
-        fullName: e.name,
-        unit: e.unit,
-        measuredPct: e.radarNormalized ?? 0,
-        idealCenterPct: 100,
-        rawVal: e.value,
-        refMin: e.refMin,
-        refMax: e.refMax,
-      }));
+      .map((e) => {
+        const baseLabel =
+          e.code === 'pH (CaCl2)' ? 'pH' : e.code === 'K_1' ? 'K' : e.code === 'P(mel)' ? 'P' : e.code;
+        return {
+          subject: e.isRadarClipped ? `${baseLabel}▲` : baseLabel,
+          fullName: e.name,
+          unit: e.unit,
+          measuredPct: e.radarNormalized ?? 0,
+          rawPct: e.rawRadarPercent ?? e.radarNormalized ?? 0,
+          isClipped: e.isRadarClipped,
+          idealCenterPct: 100,
+          rawVal: e.value,
+          refMin: e.refMin,
+          refMax: e.refMax,
+        };
+      });
   }, [evaluations]);
 
-  // 2. Complexo Sortivo: Participação na CTC (%Ca/CTC, %Mg/CTC, %K/CTC, %H+Al/CTC)
+  // CTC Cation Saturation (%Ca/CTC, %Mg/CTC, %K/CTC, %H+Al/CTC)
   const ctcPartitionData = useMemo(() => {
-    const caCtc = computeAvg(activeRecords, 'Ca/CTC') ?? 0;
-    const mgCtc = computeAvg(activeRecords, 'Mg/CTC') ?? 0;
-    const kCtc = computeAvg(activeRecords, 'K/CTC') ?? 0;
-    const hAlCtc = computeAvg(activeRecords, 'H+Al/CTC') ?? 0;
-
     return [
       {
         ion: 'Cálcio (%Ca/CTC)',
-        medido: caCtc,
+        medido: computeAvg(activeRecords, 'Ca/CTC') ?? 0,
         alvoIdeal: 45,
         faixaIdeal: '35% – 55%',
         color: '#10b981',
       },
       {
         ion: 'Magnésio (%Mg/CTC)',
-        medido: mgCtc,
+        medido: computeAvg(activeRecords, 'Mg/CTC') ?? 0,
         alvoIdeal: 15,
         faixaIdeal: '10% – 20%',
         color: '#22d3ee',
       },
       {
         ion: 'Potássio (%K/CTC)',
-        medido: kCtc,
+        medido: computeAvg(activeRecords, 'K/CTC') ?? 0,
         alvoIdeal: 4,
         faixaIdeal: '3% – 5%',
         color: '#34d399',
       },
       {
         ion: 'Acidez (%H+Al/CTC)',
-        medido: hAlCtc,
+        medido: computeAvg(activeRecords, 'H+Al/CTC') ?? 0,
         alvoIdeal: 25,
         faixaIdeal: '< 30%',
         color: '#fb7185',
@@ -108,14 +131,16 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
     ];
   }, [activeRecords]);
 
-  // 3. Gradiente por Profundidade (0 - 20cm vs 20 - 40cm) dentro do escopo do cliente
-  const depthComparisonData = useMemo(() => {
-    // If single sample selected, try matching same sample base name across depths; otherwise compare client's 0-20 vs 20-40
+  // Phase 2.2: Small Multiples Depth Gradient (6 independent mini-charts in real units, NO V%/10 hack!)
+  const depthSmallMultiples = useMemo(() => {
     let targetRows = clientSoilRecords;
     if (isSingleSample) {
-      const sampleBase = activeRecords[0].amostra.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
-      const paired = clientSoilRecords.filter((r) =>
-        r.amostra.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === sampleBase
+      const sampleBase = activeRecords[0].amostra
+        .replace(/\s*\([^)]*\)\s*$/, '')
+        .trim()
+        .toLowerCase();
+      const paired = clientSoilRecords.filter(
+        (r) => r.amostra.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === sampleBase
       );
       if (paired.length > 0) targetRows = paired;
     }
@@ -124,113 +149,78 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
     const r20_40 = targetRows.filter((r) => r.dae.includes('20 - 40'));
 
     const params = [
-      { code: 'pH (CaCl2)', label: 'pH CaCl₂', unit: 'un' },
-      { code: 'Ca', label: 'Cálcio', unit: 'cmolc/dm³' },
-      { code: 'Mg', label: 'Magnésio', unit: 'cmolc/dm³' },
-      { code: 'S', label: 'Enxofre', unit: 'mg/dm³' },
-      { code: 'M.O', label: 'Mat. Org.', unit: 'dag/kg' },
-      { code: 'V', label: 'V% / 10', unit: '×10%', divisor: 10 },
+      { code: 'pH (CaCl2)', label: 'pH (CaCl₂)', unit: 'un', domainMax: 8 },
+      { code: 'V', label: 'Sat. Bases (V%)', unit: '%', domainMax: 100 },
+      { code: 'Ca', label: 'Cálcio (Ca²⁺)', unit: 'cmolc/dm³', domainMax: null },
+      { code: 'Mg', label: 'Magnésio (Mg²⁺)', unit: 'cmolc/dm³', domainMax: null },
+      { code: 'S', label: 'Enxofre (S)', unit: 'mg/dm³', domainMax: null },
+      { code: 'M.O', label: 'Matéria Orgânica', unit: 'dag/kg', domainMax: null },
     ];
 
     return params.map((p) => {
-      const v1 = computeAvg(r0_20, p.code);
-      const v2 = computeAvg(r20_40, p.code);
-      const div = p.divisor || 1;
+      const v20 = computeAvg(r0_20, p.code);
+      const v40 = computeAvg(r20_40, p.code);
+      const deltaAbs =
+        v20 !== null && v40 !== null ? Number((v40 - v20).toFixed(2)) : null;
+      const deltaPct =
+        v20 !== null && v40 !== null && Math.abs(v20) > 1e-6
+          ? Number((((v40 - v20) / v20) * 100).toFixed(1))
+          : null;
+      const maxScale =
+        p.domainMax ??
+        Math.max((v20 ?? 0) * 1.25, (v40 ?? 0) * 1.25, 1);
+
       return {
-        param: p.label,
-        unit: p.unit,
-        prof0_20: v1 !== null ? Number((v1 / div).toFixed(2)) : 0,
-        prof20_40: v2 !== null ? Number((v2 / div).toFixed(2)) : 0,
-        raw0_20: v1,
-        raw20_40: v2,
+        ...p,
+        v20,
+        v40,
+        deltaAbs,
+        deltaPct,
+        maxScale: Number(maxScale.toFixed(1)),
+        chartData: [
+          { layer: '0–20 cm', valor: v20 ?? 0, fill: '#10b981' },
+          { layer: '20–40 cm', valor: v40 ?? 0, fill: '#06b6d4' },
+        ],
       };
     });
   }, [clientSoilRecords, activeRecords, isSingleSample]);
 
-  // 4. Granulometria & Relações Catiônicas
-  const textureMetrics = useMemo(() => {
-    const argila = computeAvg(activeRecords, 'ArgilaPercent');
-    const silteRaw = computeAvg(activeRecords, 'Silte');
-    const areiaRaw = computeAvg(activeRecords, 'Areia');
-
-    // Normalize g/kg -> % if > 100
-    const toPct = (v: number | null) =>
-      v === null ? null : v > 100 ? Number((v / 10).toFixed(1)) : Number(v.toFixed(1));
-
-    const argPct = argila !== null ? Number(argila.toFixed(1)) : 0;
-    const siltePct = toPct(silteRaw) ?? 0;
-    const areiaPct = toPct(areiaRaw) ?? Math.max(0, 100 - argPct - siltePct);
-
-    const caMg = computeAvg(activeRecords, 'Ca/Mg');
-    const caK = computeAvg(activeRecords, 'Ca/K');
-    const mgK = computeAvg(activeRecords, 'Mg/K');
-    const ctc = computeAvg(activeRecords, 'CTC');
-    const vPct = computeAvg(activeRecords, 'V');
-    const mPct = computeAvg(activeRecords, 'm');
-
-    const texturaDominante = activeRecords[0]?.variedade || 'Argiloso / Médio';
-
-    return {
-      argPct,
-      siltePct,
-      areiaPct,
-      texturaDominante,
-      caMg,
-      caK,
-      mgK,
-      ctc,
-      vPct,
-      mPct,
-    };
-  }, [activeRecords]);
+  const ratios = useMemo(
+    () => ({
+      caMg: computeAvg(activeRecords, 'Ca/Mg'),
+      caK: computeAvg(activeRecords, 'Ca/K'),
+      mgK: computeAvg(activeRecords, 'Mg/K'),
+      ctc: computeAvg(activeRecords, 'CTC'),
+      vPct: computeAvg(activeRecords, 'V'),
+      mPct: computeAvg(activeRecords, 'm'),
+      texturaDominante: activeRecords[0]?.variedade || 'Não Classificada',
+    }),
+    [activeRecords]
+  );
 
   const cardClass = isDark
     ? 'bg-[#0e1726]/80 border-white/[0.07] text-slate-100'
     : 'bg-white border-slate-200/90 text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.04)]';
 
   return (
-    <div className="space-y-5">
-      {/* Banner explaining Soil-specific Agronomic View */}
-      <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${cardClass}`}>
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-            <Layers className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-sm sm:text-base font-bold">
-              Perfil Químico do Solo, Saturação na CTC & Gradiente de Profundidade
-            </h2>
-            <p className="text-xs text-slate-400">
-              Visualização dedicada à química e física do solo (sem estágios fenológicos ou curva de
-              absorção foliar), ajustada ao teor de argila e CTC das amostras selecionadas.
-            </p>
-          </div>
-        </div>
-        <span className="text-xs px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-semibold tabular-nums self-start sm:self-auto">
-          {isSingleSample
-            ? `Amostra: ${activeRecords[0].amostra}`
-            : `Grupo: ${activeRecords.length} leituras de solo`}
-        </span>
-      </div>
-
+    <div className="space-y-6">
       {/* Top Row: Soil Radar (5 cols) + CTC Cation Partition (7 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Left 5 cols: Soil Fertility Radar */}
         <div className={`xl:col-span-5 p-5 rounded-2xl border flex flex-col ${cardClass}`}>
-          <div className="flex items-center gap-2 pb-3 border-b border-[#1e293b]/70">
+          <div className="flex items-center gap-2 pb-3 border-b border-current/10">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <div>
               <h3 className="text-sm font-bold">Radar de Equilíbrio Químico do Solo</h3>
               <p className="text-[11px] text-slate-400">
-                100% = centro ideal para Argila {formatNumberPtBR(textureMetrics.argPct, 0)}% (dElementoSoloRef)
+                100% = centro ideal • Teto visual 200% (▲ = saturação; passe o mouse para valor real)
               </p>
             </div>
           </div>
 
-          <div className="flex-1 min-h-[310px] mt-2">
+          <div className="flex-1 min-h-[300px] mt-2">
             {soilRadarData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={310}>
-                <RadarChart cx="50%" cy="50%" outerRadius="74%" data={soilRadarData}>
+              <ResponsiveContainer width="100%" height={300}>
+                <RadarChart cx="50%" cy="50%" outerRadius="72%" data={soilRadarData}>
                   <PolarGrid stroke={isDark ? '#1e293b' : '#cbd5e1'} />
                   <PolarAngleAxis
                     dataKey="subject"
@@ -265,16 +255,17 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
                       if (!active || !payload || !payload.length) return null;
                       const d = payload[0].payload;
                       return (
-                        <div className="rounded-xl border border-[#1e293b] bg-[#070d12]/95 p-3 text-xs text-slate-100 shadow-xl tabular-nums">
-                          <div className="font-bold text-emerald-400 mb-1">{d.fullName}</div>
+                        <div className="rounded-xl border border-white/10 bg-[#070d12]/95 p-3 text-xs text-slate-100 shadow-xl tabular-nums space-y-1">
+                          <div className="font-bold text-emerald-400">{d.fullName}</div>
                           <div>
                             Valor Medido: <strong>{formatNumberPtBR(d.rawVal)} {d.unit}</strong>
                           </div>
-                          <div>
+                          <div className="text-slate-400">
                             Faixa Ideal: {formatNumberPtBR(d.refMin)} – {formatNumberPtBR(d.refMax)} {d.unit}
                           </div>
-                          <div className="mt-1 text-cyan-300 font-semibold">
-                            Equilíbrio: {formatPercentPtBR(d.measuredPct, 1)}
+                          <div className="text-cyan-300 font-semibold">
+                            Equilíbrio real: {formatPercentPtBR(d.rawPct, 1)}
+                            {d.isClipped ? ' (teto visual 200%)' : ''}
                           </div>
                         </div>
                       );
@@ -284,15 +275,15 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                Sem dados suficientes de solo para compor o radar.
+                Sem dados suficientes de solo para o radar.
               </div>
             )}
           </div>
         </div>
 
-        {/* Right 7 cols: Cation Saturation on CTC (%Ca, %Mg, %K, %H+Al) */}
+        {/* Right 7 cols: CTC Cation Saturation */}
         <div className={`xl:col-span-7 p-5 rounded-2xl border flex flex-col ${cardClass}`}>
-          <div className="flex items-center justify-between pb-3 border-b border-[#1e293b]/70">
+          <div className="flex items-center justify-between pb-3 border-b border-current/10">
             <div className="flex items-center gap-2">
               <PieIcon className="w-4 h-4 text-cyan-400" />
               <div>
@@ -300,29 +291,24 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
                   Participação das Bases & Acidez na CTC a pH 7,0 (%)
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Comparativo da ocupação da CTC vs. alvo agronômico ideal (Ca 45%, Mg 15%, K 4%, H+Al &lt;30%)
+                  Ocupação medida vs. alvo agronômico (Ca 45%, Mg 15%, K 4%, H+Al &lt;30%)
                 </p>
               </div>
             </div>
             <span className="text-xs font-bold tabular-nums text-emerald-400">
-              V% = {formatPercentPtBR(textureMetrics.vPct, 1)}
+              V% = {formatPercentPtBR(ratios.vPct, 1)}
             </span>
           </div>
 
-          <div className="flex-1 min-h-[290px] mt-3">
-            <ResponsiveContainer width="100%" height={290}>
+          <div className="flex-1 min-h-[280px] mt-3">
+            <ResponsiveContainer width="100%" height={280}>
               <BarChart
                 data={ctcPartitionData}
                 layout="vertical"
                 margin={{ top: 8, right: 24, left: 20, bottom: 8 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1e293b' : '#e2e8f0'} />
-                <XAxis
-                  type="number"
-                  domain={[0, 75]}
-                  unit="%"
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                />
+                <XAxis type="number" domain={[0, 75]} unit="%" tick={{ fill: '#94a3b8', fontSize: 11 }} />
                 <YAxis
                   type="category"
                   dataKey="ion"
@@ -334,14 +320,12 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
                     if (!active || !payload || !payload.length) return null;
                     const row = payload[0].payload;
                     return (
-                      <div className="rounded-xl border border-[#1e293b] bg-[#070d12]/95 p-3 text-xs text-slate-100 shadow-xl tabular-nums">
+                      <div className="rounded-xl border border-white/10 bg-[#070d12]/95 p-3 text-xs text-slate-100 shadow-xl tabular-nums">
                         <div className="font-bold text-emerald-400 mb-1">{row.ion}</div>
                         <div>
                           Medido na CTC: <strong>{formatPercentPtBR(row.medido, 1)}</strong>
                         </div>
-                        <div className="text-cyan-300">
-                          Faixa Agronômica Ideal: {row.faixaIdeal}
-                        </div>
+                        <div className="text-cyan-300">Faixa ideal: {row.faixaIdeal}</div>
                       </div>
                     );
                   }}
@@ -354,7 +338,7 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
                 </Bar>
                 <Bar
                   dataKey="alvoIdeal"
-                  name="Alvo Agronômico (%)"
+                  name="Alvo Ideal (%)"
                   fill="#64748b"
                   fillOpacity={0.35}
                   radius={[0, 6, 6, 0]}
@@ -366,147 +350,181 @@ export const Tab2SoilFertilityProfile: React.FC<Tab2SoilFertilityProfileProps> =
         </div>
       </div>
 
-      {/* Bottom Row: Depth Gradient 0-20 vs 20-40cm (7 cols) + Granulometry & Ratios (5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Depth Gradient Chart */}
-        <div className={`xl:col-span-7 p-5 rounded-2xl border ${cardClass}`}>
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#1e293b]/70">
+      {/* Phase 2.2: Small Multiples Depth Gradient (0-20 cm vs 20-40 cm in real individual scales!) */}
+      <div className={`p-5 rounded-2xl border ${cardClass}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-current/10">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-emerald-400" />
             <div>
               <h3 className="text-sm font-bold">
-                Gradiente Químico por Profundidade: 0 - 20cm vs 20 - 40cm
+                Gradiente Químico por Profundidade (0–20 cm vs. 20–40 cm)
               </h3>
               <p className="text-[11px] text-slate-400">
-                Avaliação da construção de perfil radicular (pH, Ca, Mg, S, Matéria Orgânica e V%/10)
+                Pequenos múltiplos independentes na unidade real de cada indicador, com variação (Δ) entre camadas
               </p>
             </div>
           </div>
-
-          <ResponsiveContainer width="100%" height={270}>
-            <BarChart data={depthComparisonData} margin={{ top: 10, right: 16, left: 0, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1e293b' : '#e2e8f0'} />
-              <XAxis
-                dataKey="param"
-                tick={{ fill: isDark ? '#cbd5e1' : '#334155', fontSize: 11, fontWeight: 600 }}
-              />
-              <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} />
-              <ReferenceLine y={0} stroke="#475569" />
-              <Tooltip
-                content={({ active, payload, label }) => {
-                  if (!active || !payload || !payload.length) return null;
-                  const row = payload[0].payload;
-                  return (
-                    <div className="rounded-xl border border-[#1e293b] bg-[#070d12]/95 p-3 text-xs text-slate-100 shadow-xl tabular-nums space-y-1">
-                      <div className="font-bold text-emerald-400">{label}</div>
-                      <div>
-                        0 - 20 cm: <strong>{formatNumberPtBR(row.raw0_20)} {row.unit}</strong>
-                      </div>
-                      <div>
-                        20 - 40 cm: <strong>{formatNumberPtBR(row.raw20_40)} {row.unit}</strong>
-                      </div>
-                    </div>
-                  );
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar dataKey="prof0_20" name="Camada 0 - 20 cm" fill="#10b981" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="prof20_40" name="Camada 20 - 40 cm" fill="#06b6d4" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          <div className="flex items-center gap-4 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> 0–20 cm
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-cyan-500" /> 20–40 cm
+            </span>
+          </div>
         </div>
 
-        {/* Granulometry & Stoichiometric Cation Ratios */}
-        <div className={`xl:col-span-5 p-5 rounded-2xl border flex flex-col justify-between ${cardClass}`}>
-          <div>
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#1e293b]/70">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {depthSmallMultiples.map((item) => (
+            <div
+              key={item.code}
+              className={`p-4 rounded-xl border ${
+                isDark ? 'bg-white/[0.02] border-white/[0.06]' : 'bg-slate-50/70 border-slate-200/80'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div>
+                  <div className="text-xs font-bold">{item.label}</div>
+                  <div className="text-[10px] text-slate-400">{item.unit}</div>
+                </div>
+                {item.deltaAbs !== null && (
+                  <span
+                    className={`text-[10px] font-bold tabular-nums px-2 py-0.5 rounded-full ${
+                      item.deltaAbs >= 0
+                        ? 'bg-cyan-500/15 text-cyan-400'
+                        : 'bg-rose-500/15 text-[#fb7185]'
+                    }`}
+                  >
+                    Δ {item.deltaAbs >= 0 ? '+' : ''}
+                    {formatNumberPtBR(item.deltaAbs)}
+                    {item.deltaPct !== null ? ` (${item.deltaPct >= 0 ? '+' : ''}${formatPercentPtBR(item.deltaPct, 0)})` : ''}
+                  </span>
+                )}
+              </div>
+
+              <div className="h-[110px]">
+                <ResponsiveContainer width="100%" height={110}>
+                  <BarChart
+                    data={item.chartData}
+                    layout="vertical"
+                    margin={{ top: 4, right: 14, left: 4, bottom: 4 }}
+                  >
+                    <XAxis type="number" domain={[0, item.maxScale]} hide />
+                    <YAxis
+                      type="category"
+                      dataKey="layer"
+                      width={62}
+                      tick={{ fill: '#94a3b8', fontSize: 10 }}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload || !payload.length) return null;
+                        const d = payload[0].payload;
+                        return (
+                          <div className="rounded-lg border border-white/10 bg-[#070d12]/95 px-2.5 py-1.5 text-xs text-slate-100 tabular-nums">
+                            {d.layer}: <strong>{formatNumberPtBR(d.valor)} {item.unit}</strong>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Bar dataKey="valor" radius={[0, 5, 5, 0]} barSize={16}>
+                      {item.chartData.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums text-slate-400">
+                <span>
+                  0–20: <strong className="text-emerald-400">{formatNumberPtBR(item.v20)}</strong>
+                </span>
+                <span>
+                  20–40: <strong className="text-cyan-400">{formatNumberPtBR(item.v40)}</strong>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Bottom Row: Phase 1.1 Granulometry (100% Closed) + Stoichiometric Cation Ratios */}
+      <div className={`p-5 rounded-2xl border ${cardClass}`}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-6 space-y-3">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Scale className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold">Granulometria & Relações Catiônicas</h3>
+                <h3 className="text-sm font-bold">Granulometria (Fechamento 100%)</h3>
               </div>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
-                {textureMetrics.texturaDominante}
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
+                {ratios.texturaDominante}
               </span>
             </div>
 
-            {/* Granulometric Stacked Composition Bar */}
-            <div className="space-y-2 mb-5">
-              <div className="flex items-center justify-between text-xs tabular-nums">
-                <span className="font-semibold text-slate-300">Composição Textural Média</span>
-                <span className="text-slate-400">
-                  Argila {formatPercentPtBR(textureMetrics.argPct, 1)} • Silte{' '}
-                  {formatPercentPtBR(textureMetrics.siltePct, 1)} • Areia{' '}
-                  {formatPercentPtBR(textureMetrics.areiaPct, 1)}
-                </span>
-              </div>
-              <div className="h-4 w-full rounded-full overflow-hidden flex border border-[#1e293b]">
-                <div
-                  style={{ width: `${textureMetrics.argPct}%` }}
-                  className="bg-emerald-500 h-full"
-                  title={`Argila: ${formatPercentPtBR(textureMetrics.argPct, 1)}`}
-                />
-                <div
-                  style={{ width: `${textureMetrics.siltePct}%` }}
-                  className="bg-cyan-400 h-full"
-                  title={`Silte: ${formatPercentPtBR(textureMetrics.siltePct, 1)}`}
-                />
-                <div
-                  style={{ width: `${textureMetrics.areiaPct}%` }}
-                  className="bg-amber-400/80 h-full"
-                  title={`Areia: ${formatPercentPtBR(textureMetrics.areiaPct, 1)}`}
-                />
-              </div>
-              <div className="flex items-center gap-4 text-[10px] text-slate-400">
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" /> Argila
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400" /> Silte
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-amber-400/80" /> Areia
-                </span>
-              </div>
-            </div>
-
-            {/* Cation Ratios Grid */}
-            <div className="grid grid-cols-3 gap-2.5 tabular-nums">
-              <div className="p-3 rounded-xl border border-[#1e293b] bg-[#070d12]/60">
-                <div className="text-[10px] text-slate-400 uppercase font-semibold">Rel. Ca/Mg</div>
-                <div className="text-lg font-extrabold text-emerald-400 mt-0.5">
-                  {formatNumberPtBR(textureMetrics.caMg)}
+            {granSummary.valid &&
+            granSummary.argila !== null &&
+            granSummary.silte !== null &&
+            granSummary.areia !== null ? (
+              <>
+                <div className="flex items-center justify-between text-xs tabular-nums">
+                  <span className="text-slate-400">
+                    Base: {granSummary.validCount} amostras completas (fechamento{' '}
+                    {formatPercentPtBR(
+                      granSummary.argila + granSummary.silte + granSummary.areia,
+                      1
+                    )}
+                    )
+                  </span>
+                  <span className="font-semibold">
+                    Argila {formatPercentPtBR(granSummary.argila, 1)} • Silte{' '}
+                    {formatPercentPtBR(granSummary.silte, 1)} • Areia{' '}
+                    {formatPercentPtBR(granSummary.areia, 1)}
+                  </span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Ideal: 3,0 – 5,0</div>
-              </div>
-              <div className="p-3 rounded-xl border border-[#1e293b] bg-[#070d12]/60">
-                <div className="text-[10px] text-slate-400 uppercase font-semibold">Rel. Ca/K</div>
-                <div className="text-lg font-extrabold text-cyan-400 mt-0.5">
-                  {formatNumberPtBR(textureMetrics.caK)}
+                <div className="h-4 w-full rounded-full overflow-hidden flex border border-current/10">
+                  <div style={{ width: `${granSummary.argila}%` }} className="bg-emerald-500 h-full" />
+                  <div style={{ width: `${granSummary.silte}%` }} className="bg-cyan-400 h-full" />
+                  <div style={{ width: `${granSummary.areia}%` }} className="bg-amber-400/85 h-full" />
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Ideal: 10 – 25</div>
+                {granSummary.closureWarning && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-amber-400">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Aviso de auditoria: fechamento bruto divergiu mais de 5% de 100% em{' '}
+                      {granSummary.warningCount} amostra(s); normalizado proporcionalmente.
+                    </span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="text-xs text-slate-400 py-2">
+                Nenhuma amostra deste grupo possui as 3 frações granulométricas completas (Argila,
+                Silte e Areia). Amostras incompletas foram descartadas para evitar distorção.
               </div>
-              <div className="p-3 rounded-xl border border-[#1e293b] bg-[#070d12]/60">
-                <div className="text-[10px] text-slate-400 uppercase font-semibold">Rel. Mg/K</div>
-                <div className="text-lg font-extrabold text-emerald-300 mt-0.5">
-                  {formatNumberPtBR(textureMetrics.mgK)}
-                </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Ideal: 3,0 – 10</div>
-              </div>
-            </div>
+            )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[#1e293b]/60 flex items-center justify-between text-xs tabular-nums text-slate-400">
-            <span>
-              CTC Média: <strong className="text-white">{formatNumberPtBR(textureMetrics.ctc)}</strong> cmolc/dm³
-            </span>
-            <span>
-              Sat. Alumínio (m%):{' '}
-              <strong
-                className={
-                  (textureMetrics.mPct ?? 0) > 15 ? 'text-[#fb7185]' : 'text-emerald-400'
-                }
+          <div className="lg:col-span-6 grid grid-cols-3 gap-3 tabular-nums">
+            {[
+              { label: 'Rel. Ca/Mg', val: ratios.caMg, ideal: '3,0 – 5,0', color: 'text-emerald-400' },
+              { label: 'Rel. Ca/K', val: ratios.caK, ideal: '10 – 25', color: 'text-cyan-400' },
+              { label: 'Rel. Mg/K', val: ratios.mgK, ideal: '3,0 – 10', color: 'text-emerald-300' },
+            ].map((r) => (
+              <div
+                key={r.label}
+                className={`p-3 rounded-xl border ${
+                  isDark ? 'bg-white/[0.025] border-white/[0.06]' : 'bg-slate-50 border-slate-200/80'
+                }`}
               >
-                {formatPercentPtBR(textureMetrics.mPct, 1)}
-              </strong>
-            </span>
+                <div className="text-[10px] text-slate-400 uppercase font-semibold">{r.label}</div>
+                <div className={`text-lg font-extrabold mt-0.5 ${r.color}`}>
+                  {formatNumberPtBR(r.val)}
+                </div>
+                <div className="text-[10px] text-slate-400 mt-0.5">Ideal: {r.ideal}</div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

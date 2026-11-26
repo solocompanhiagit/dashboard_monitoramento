@@ -9,6 +9,23 @@ export type AnalysisType =
 
 export type NutrientStatus = 'LOW' | 'IDEAL' | 'HIGH' | 'NO_REF';
 
+export type RuleType = 'range' | 'upper_bound_only' | 'lower_bound_only';
+
+export type UserRole = 'cliente' | 'consultor' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  tenant_ids: string[];
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+}
+
 export interface ClienteAnaliseRow {
   ID_ANALISE: number;
   clienteId: string;
@@ -23,6 +40,7 @@ export interface ClienteAnaliseRow {
   VARIEDADE: string;
   AMOSTRA: string;
   DAE: string;
+  SAFRA: string;
   AREA_HA: number | null;
   DT_PLANTIO: string | null;
   DT_EMERGENCIA: string | null;
@@ -47,7 +65,9 @@ export interface ClientTenant {
 export interface DAERow {
   ID_ANALISE: number;
   DAE: string;
+  isValidTaxonomyStage: boolean;
   nutrients: Record<string, number | null>;
+  quarantinedFields?: string[];
 }
 
 export interface FolhaRow {
@@ -60,6 +80,9 @@ export interface SoloRow {
   PROFUNDIDADE: number;
   PROFUNDIDADE_DESC: string;
   CLASSE_TEXTURAL: string;
+  granulometryValid: boolean;
+  granulometryClosureWarning: boolean;
+  moUnit: 'dag/kg';
   metrics: Record<string, number | null>;
 }
 
@@ -98,6 +121,7 @@ export interface AnaliseRefRow {
   REF_MAX: number;
   MEDIDA: string;
   DAE: number;
+  rule_type: RuleType;
 }
 
 export interface DAEMappingRow {
@@ -121,9 +145,10 @@ export interface ElementoFolhaRefRow {
   ELEMENTO: string;
   NOME_ELEMENTO: string;
   UND: string;
-  CATEGORIA: number; // 1 = Macro, 2 = Micro, 3 = Outros
-  REF: number; // 1 = Min, 2 = Max
+  CATEGORIA: number;
+  REF: number;
   VALOR: number | null;
+  rule_type?: RuleType;
 }
 
 export interface ElementoSoloRefRow {
@@ -134,16 +159,18 @@ export interface ElementoSoloRefRow {
   CATEGORIA: string;
   ARGILA: number;
   CTC: number;
-  REF: number; // 0..4
+  REF: number;
   VALOR: number | null;
+  rule_type?: RuleType;
 }
 
 export interface ElementoSolucaoRefRow {
   ELEMENTO: string;
   CODIGO: string;
   CATEGORIA: number;
-  REF: number; // 1 = Min, 2 = Max
+  REF: number;
   VALOR: number | null;
+  rule_type: RuleType;
 }
 
 export interface ETLStats {
@@ -152,10 +179,35 @@ export interface ETLStats {
   totalAnalises: number;
   cleanedNumericStrings: number;
   discardedSerialDates: number;
+  quarantinedPecioloOutliers: number;
+  granulometryWarnings: number;
   normalizedCultures: number;
   normalizedTypes: number;
   scaledFolhaRecords: number;
+  moUnit: 'dag/kg';
   countsByType: Record<AnalysisType, number>;
+}
+
+export interface ReferencesPayload {
+  dAnaliseRef: AnaliseRefRow[];
+  dDAE: DAEMappingRow[];
+  dEstagios: EstagioRow[];
+  dElementoFolhaRef: ElementoFolhaRefRow[];
+  dElementoSoloRef: ElementoSoloRefRow[];
+  dElementoSolucaoSoloRef: ElementoSolucaoRefRow[];
+}
+
+export interface TenantDataPayload {
+  tenant: ClientTenant;
+  dClienteAnalise: ClienteAnaliseRow[];
+  fDAE: DAERow[];
+  fFolha: FolhaRow[];
+  fSolo: SoloRow[];
+  fSolucaoSolo: SolucaoSoloRow[];
+  fChuvas: ChuvaRow[];
+  fBio: BioRow[];
+  fNematoides: NematoideRow[];
+  etlStats: ETLStats;
 }
 
 export interface DatabaseStarSchema {
@@ -182,27 +234,36 @@ export interface NutrientEvaluation {
   name: string;
   unit: string;
   group: 'MACRO' | 'MICRO' | 'COMPLEMENTAR';
+  ruleType: RuleType;
   value: number | null;
   refMin: number | null;
   refMax: number | null;
   refMid: number | null;
   status: NutrientStatus;
-  deficitPercent: number; // > 0 when below refMin
-  excessPercent: number; // > 0 when above refMax
-  radarNormalized: number | null; // 100% = ideal midpoint, capped 0..200%
+  deficitPercent: number;
+  excessPercent: number;
+  radarNormalized: number | null; // 0..200 visual ceiling
+  rawRadarPercent: number | null; // Unclipped real % for tooltips
+  isRadarClipped: boolean;
   sampleCount: number;
+  minVal: number | null;
+  maxVal: number | null;
+  cvPercent: number | null;
+  belowMinCount: number;
+  belowMinTotal: number;
 }
 
 export interface FilterState {
-  clienteId: string; // 'ADMIN_ALL' for Lab Admin mode or specific clientId
+  clienteId: string;
   tipoAnalise: AnalysisType;
+  safra: string;
   cultura: string;
   propriedade: string;
   variedade: string;
   texturaSolo: string;
   dae: string;
-  amostraMode: 'GROUP_AVG' | string; // 'GROUP_AVG' or specific sampleKey
-  profundidadeSolo: string; // 'ALL' | '0 - 20cm' | '20 - 40cm'
+  amostraMode: 'GROUP_AVG' | string;
+  profundidadeSolo: string;
 }
 
 export type ActiveTab = 'OVERVIEW' | 'RADAR_PHENOLOGY' | 'INTEGRATED_SOIL' | 'SAMPLE_MATRIX';

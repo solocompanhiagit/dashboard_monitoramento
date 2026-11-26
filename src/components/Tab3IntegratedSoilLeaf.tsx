@@ -258,6 +258,7 @@ export const Tab3IntegratedSoilLeaf: React.FC<Tab3IntegratedSoilLeafProps> = ({
           unit: '',
           group: 'MACRO' as const,
           agronomicRole: '',
+          ruleType: 'range' as const,
         };
       const v0_20 = avg0_20[code] ?? null;
       const v20_40 = avg20_40[code] ?? null;
@@ -726,6 +727,104 @@ export const Tab3IntegratedSoilLeaf: React.FC<Tab3IntegratedSoilLeafProps> = ({
           </div>
         </div>
       </div>
+      {/* Phase 3: Deterministic Next Suggested Action Block */}
+      <div className={`p-5 rounded-2xl border ${cardClass}`}>
+        <div className="flex items-center gap-2 pb-3 mb-3 border-b border-current/10">
+          <SparklesIcon />
+          <div>
+            <h3 className="text-sm font-bold">Próxima Ação Sugerida (Motor Agronômico Solo × Planta)</h3>
+            <p className="text-[11px] text-slate-400">
+              Recomendações determinísticas geradas pelo cruzamento de perfil químico, CTC e status foliar
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          {buildSuggestedActions(avg0_20, crossNutrients).map((act, idx) => (
+            <div
+              key={idx}
+              className={`p-3.5 rounded-xl border-l-2 ${
+                act.severity === 'high'
+                  ? 'border-l-[#fb7185] bg-rose-500/[0.06]'
+                  : act.severity === 'medium'
+                  ? 'border-l-amber-400 bg-amber-500/[0.06]'
+                  : 'border-l-emerald-500 bg-emerald-500/[0.06]'
+              }`}
+            >
+              <div className="font-bold mb-1">{act.title}</div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">{act.action}</p>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };
+
+function SparklesIcon() {
+  return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
+}
+
+function buildSuggestedActions(
+  avg0_20: Record<string, number | null>,
+  crossNutrients: Array<{
+    tissueCode: string;
+    name: string;
+    diagnosisType: 'REAL_DEFICIENCY' | 'UPTAKE_BLOCK' | 'BALANCED' | 'LUXURY_ACCUM';
+  }>
+): Array<{ title: string; action: string; severity: 'high' | 'medium' | 'ok' }> {
+  const actions: Array<{ title: string; action: string; severity: 'high' | 'medium' | 'ok' }> = [];
+  const ph = avg0_20['pH (CaCl2)'];
+  const vPct = avg0_20.V;
+  const mgK = avg0_20['Mg/K'];
+
+  const blockedMicros = crossNutrients.filter(
+    (c) => c.diagnosisType === 'UPTAKE_BLOCK' && ['Mn', 'Zn', 'Fe', 'Cu', 'B'].includes(c.tissueCode)
+  );
+  if (blockedMicros.length > 0) {
+    actions.push({
+      title: `Bloqueio em ${blockedMicros.map((m) => m.tissueCode).join(', ')}`,
+      action:
+        ph !== null && ph > 6.0
+          ? `pH superficial elevado (${formatNumberPtBR(ph)}) reduz disponibilidade catiônica. Priorize correção via foliar quelatizada e revise doses de calagem superficial.`
+          : 'Reserva presente no solo sem resposta na planta. Avalie compactação, umidade radicular e realize suplementação foliar de resgate.',
+      severity: 'medium',
+    });
+  }
+
+  const realDefs = crossNutrients.filter((c) => c.diagnosisType === 'REAL_DEFICIENCY');
+  if (realDefs.length > 0) {
+    actions.push({
+      title: `Deficiência Real no Solo: ${realDefs.map((d) => d.tissueCode).join(', ')}`,
+      action:
+        'Baixa disponibilidade simultânea no solo (0–20 cm) e na planta. Planeje reposição/construção via adubação de base na próxima safra.',
+      severity: 'high',
+    });
+  }
+
+  if (mgK !== null && mgK < 3.0) {
+    actions.push({
+      title: `Relação Mg/K baixa (${formatNumberPtBR(mgK)})`,
+      action:
+        'Excesso relativo de K pode inibir absorção de Mg. Priorize calcário dolomítico ou fonte de magnésio para restabelecer equilíbrio (3–10).',
+      severity: 'medium',
+    });
+  } else if (vPct !== null && vPct < 55) {
+    actions.push({
+      title: `Saturação por Bases abaixo do alvo (V% = ${formatNumberPtBR(vPct)}%)`,
+      action:
+        'Calcular necessidade de calagem para elevar V% à faixa de 60–70% visando máxima eficiência de absorção radicular.',
+      severity: 'high',
+    });
+  }
+
+  if (actions.length === 0) {
+    actions.push({
+      title: 'Sistema Solo–Planta em Equilíbrio',
+      action:
+        'Nenhuma deficiência real ou bloqueio crítico identificado. Mantenha adubação de manutenção conforme exportação esperada da cultura.',
+      severity: 'ok',
+    });
+  }
+
+  return actions.slice(0, 3);
+}

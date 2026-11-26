@@ -1,25 +1,28 @@
 import React, { useRef, useState } from 'react';
 import {
   Activity,
+  Building2,
   Calendar,
   CheckCircle2,
   ChevronDown,
+  Download,
   Droplets,
   FileSpreadsheet,
   FlaskConical,
   Layers,
   Leaf,
-  Lock,
+  LogOut,
   MapPin,
   Microscope,
   Moon,
+  Printer,
   RotateCcw,
   ShieldCheck,
   Sprout,
   Sun,
   Upload,
 } from 'lucide-react';
-import { AnalysisType, ClientTenant, ETLStats, FilterState } from '../types/schema';
+import { AnalysisType, AuthUser, ClientTenant, ETLStats, FilterState } from '../types/schema';
 import { formatNumberPtBR } from '../utils/formatters';
 
 interface SampleOption {
@@ -41,12 +44,15 @@ interface ContextSummary {
 }
 
 interface HeaderBarProps {
+  authUser: AuthUser;
+  onLogout: () => void;
   filters: FilterState;
   onUpdateFilter: <K extends keyof FilterState>(key: K, value: FilterState[K]) => void;
   onResetFilters: () => void;
   activeClient: ClientTenant | null;
   activeClientCounts: Record<AnalysisType, number>;
   onOpenClientPortal: () => void;
+  safraOptions: string[];
   culturaOptions: string[];
   propriedadeOptions: { value: string; label: string; count: number }[];
   variedadeOptions: string[];
@@ -57,6 +63,7 @@ interface HeaderBarProps {
   contextSummary: ContextSummary;
   etlStats: ETLStats;
   onUploadFile: (file: File) => void;
+  onExportCsv: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
 }
@@ -76,12 +83,15 @@ const ANALYSIS_MODULES: {
 ];
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
+  authUser,
+  onLogout,
   filters,
   onUpdateFilter,
   onResetFilters,
   activeClient,
   activeClientCounts,
   onOpenClientPortal,
+  safraOptions,
   culturaOptions,
   propriedadeOptions,
   variedadeOptions,
@@ -92,6 +102,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   contextSummary,
   etlStats,
   onUploadFile,
+  onExportCsv,
   isDark,
   onToggleTheme,
 }) => {
@@ -108,38 +119,39 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   const isSolo = filters.tipoAnalise === 'SOLO';
   const isSolucao = filters.tipoAnalise === 'SOLUÇÃO';
+  const canSwitchClients = authUser.role === 'consultor' || authUser.role === 'admin';
+  const isAdmin = authUser.role === 'admin';
 
   const selectClass = isDark
     ? 'bg-[#0e1726] border-white/[0.08] text-slate-100 hover:border-white/[0.16] focus:border-emerald-500/70'
     : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 focus:border-emerald-600 shadow-[0_1px_2px_rgba(15,23,42,0.03)]';
 
+  // Only show analysis modules with records for this client (Admin also sees expansion modules)
   const visibleModules = ANALYSIS_MODULES.filter((mod) => {
     const count = activeClientCounts[mod.id] ?? 0;
-    if (activeClient) return count > 0;
-    return count > 0 || mod.comingSoon;
+    if (isAdmin && mod.comingSoon) return true;
+    return count > 0;
   });
 
   return (
     <>
-      {/* SLIM STICKY TOP NAVBAR (~58px) */}
+      {/* SLIM STICKY TOP NAVBAR */}
       <nav
-        className={`sticky top-0 z-30 backdrop-blur-xl border-b transition-colors ${
+        className={`sticky top-0 z-30 backdrop-blur-xl border-b transition-colors print:hidden ${
           isDark
             ? 'bg-[#070d12]/85 border-white/[0.06] text-slate-100'
             : 'bg-white/90 border-slate-200/80 text-slate-900'
         }`}
       >
         <div className="max-w-[1480px] mx-auto px-4 lg:px-8 h-14 flex items-center justify-between gap-4">
-          {/* Left: Brand + Compact Client Tenant Pill */}
+          {/* Left: Brand + Authenticated Account (Client sees static account name, NO switcher!) */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex items-center gap-2.5 shrink-0">
               <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
                 <FlaskConical className="w-4 h-4 text-emerald-500" />
               </div>
               <div className="hidden sm:block leading-none">
-                <span className="text-[13px] font-bold tracking-tight block">
-                  Solo & Companhia
-                </span>
+                <span className="text-[13px] font-bold tracking-tight block">Solo & Companhia</span>
                 <span className="text-[10px] text-slate-400 font-medium">
                   Monitoramento Agronômico
                 </span>
@@ -148,28 +160,38 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
             <div className={`h-5 w-px hidden sm:block ${isDark ? 'bg-white/10' : 'bg-slate-200'}`} />
 
-            <button
-              onClick={onOpenClientPortal}
-              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer truncate max-w-[230px] sm:max-w-[280px] border ${
-                isDark
-                  ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08] text-slate-200'
-                  : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800'
-              }`}
-              title="Trocar cliente conectado ou alternar para visão Admin"
-            >
-              {activeClient ? (
-                <Lock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              ) : (
+            {canSwitchClients ? (
+              <button
+                onClick={onOpenClientPortal}
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer truncate max-w-[230px] sm:max-w-[280px] border ${
+                  isDark
+                    ? 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.08] text-slate-200'
+                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800'
+                }`}
+                title="Trocar cliente da carteira"
+              >
                 <ShieldCheck className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
-              )}
-              <span className="truncate font-semibold">
-                {activeClient ? activeClient.nome : 'Admin • Todos'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            </button>
+                <span className="truncate font-semibold">
+                  {activeClient?.nome || authUser.name}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
+            ) : (
+              <div
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold truncate max-w-[240px] border ${
+                  isDark
+                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}
+                title="Conta autenticada com isolamento exclusivo"
+              >
+                <Building2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="truncate">{activeClient?.nome || authUser.name}</span>
+              </div>
+            )}
           </div>
 
-          {/* Center: Clean Segmented Module Switcher */}
+          {/* Center: Clean Segmented Module Switcher (Enabled only for matrices present in client DB) */}
           <div
             className={`hidden md:flex items-center gap-0.5 p-1 rounded-xl border ${
               isDark
@@ -218,41 +240,64 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             })}
           </div>
 
-          {/* Right: Clean Utilities */}
+          {/* Right: Export CSV/PDF + Admin Tools + Theme + Logout */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {!activeClient && (
-              <button
-                onClick={() => setShowEtlModal((v) => !v)}
-                className={`p-2 rounded-lg border transition cursor-pointer ${
-                  isDark
-                    ? 'bg-white/[0.03] border-white/[0.08] text-emerald-400 hover:bg-white/[0.07]'
-                    : 'bg-slate-50 border-slate-200 text-emerald-700 hover:bg-slate-100'
-                }`}
-                title={`Auditoria ETL (${etlStats.discardedSerialDates + etlStats.cleanedNumericStrings} ajustes)`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-              </button>
-            )}
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={handleFileChange}
-              className="hidden"
-            />
             <button
-              onClick={() => fileInputRef.current?.click()}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              onClick={onExportCsv}
+              title="Exportar Laudo Executivo (CSV)"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                 isDark
-                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-white/[0.03] border-white/[0.08] text-slate-200 hover:border-emerald-500/40'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
-              title="Importar nova planilha .xlsx"
             >
-              <Upload className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Importar .xlsx</span>
+              <Download className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="hidden lg:inline">CSV</span>
             </button>
+
+            <button
+              onClick={() => window.print()}
+              title="Imprimir / Salvar PDF Executivo"
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                isDark
+                  ? 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Printer className="w-3.5 h-3.5" />
+            </button>
+
+            {isAdmin && (
+              <>
+                <button
+                  onClick={() => setShowEtlModal((v) => !v)}
+                  className={`p-2 rounded-lg border transition cursor-pointer ${
+                    isDark
+                      ? 'bg-white/[0.03] border-white/[0.08] text-emerald-400 hover:bg-white/[0.07]'
+                      : 'bg-slate-50 border-slate-200 text-emerald-700 hover:bg-slate-100'
+                  }`}
+                  title="Auditoria ETL & Qualidade de Dados"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition cursor-pointer"
+                  title="Importar nova planilha .xlsx (Admin)"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">.xlsx</span>
+                </button>
+              </>
+            )}
 
             <button
               onClick={onToggleTheme}
@@ -263,7 +308,19 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
               }`}
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              onClick={onLogout}
+              title="Encerrar sessão e limpar cache local"
+              className={`p-2 rounded-lg border transition cursor-pointer ${
+                isDark
+                  ? 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-rose-400 hover:border-rose-500/30'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-rose-600'
+              }`}
+            >
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -293,18 +350,31 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
       </nav>
 
-      {/* SCROLLABLE CLEAN FILTER & CONTEXT STRIP (Does not eat screen height on scroll) */}
+      {/* SCROLLABLE CLEAN FILTER & CONTEXT STRIP */}
       <div
-        className={`border-b transition-colors ${
-          isDark
-            ? 'bg-[#0a111a]/70 border-white/[0.05]'
-            : 'bg-slate-50/80 border-slate-200/70'
+        className={`border-b transition-colors print:hidden ${
+          isDark ? 'bg-[#0a111a]/70 border-white/[0.05]' : 'bg-slate-50/80 border-slate-200/70'
         }`}
       >
         <div className="max-w-[1480px] mx-auto px-4 lg:px-8 py-3 space-y-2.5">
-          {/* Compact Inline Filters */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Filter 1: Cultura (non-Solo) or Propriedade (Solo) */}
+            {/* Phase 3: Safra Selector (Multissafra) */}
+            {safraOptions.length > 1 && (
+              <select
+                aria-label="Safra"
+                value={filters.safra}
+                onChange={(e) => onUpdateFilter('safra', e.target.value)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border outline-none transition ${selectClass}`}
+              >
+                <option value="TODAS">Safra: Todas ({safraOptions.length})</option>
+                {safraOptions.map((s) => (
+                  <option key={s} value={s}>
+                    Safra {s}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {!isSolo && (
               <select
                 aria-label="Cultura"
@@ -320,16 +390,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </select>
             )}
 
-            {/* Propriedade */}
             <select
               aria-label="Propriedade"
               value={filters.propriedade}
               onChange={(e) => onUpdateFilter('propriedade', e.target.value)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border outline-none transition max-w-[240px] ${selectClass}`}
             >
-              <option value="TODOS">
-                Propriedade: Todas ({propriedadeOptions.length})
-              </option>
+              <option value="TODOS">Propriedade: Todas ({propriedadeOptions.length})</option>
               {propriedadeOptions.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label} ({p.count})
@@ -337,7 +404,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               ))}
             </select>
 
-            {/* Textura (Solo) or Variedade (Tecido) */}
             {isSolo ? (
               <select
                 aria-label="Classe Textural"
@@ -368,7 +434,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </select>
             ) : null}
 
-            {/* Profundidade (Solo/Solução) or Estágio DAE (Pecíolo/Folha) */}
             {isSolo || isSolucao ? (
               <select
                 aria-label="Profundidade"
@@ -403,7 +468,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </select>
             )}
 
-            {/* Sample / Reading Mode */}
             <select
               aria-label="Modo de Leitura"
               value={filters.amostraMode}
@@ -424,7 +488,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               ))}
             </select>
 
-            {(filters.propriedade !== 'TODOS' ||
+            {(filters.safra !== 'TODAS' ||
+              filters.propriedade !== 'TODOS' ||
               filters.variedade !== 'TODOS' ||
               filters.texturaSolo !== 'TODOS' ||
               filters.dae !== 'TODOS' ||
@@ -444,7 +509,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             )}
           </div>
 
-          {/* Subtle Single-Line Context Metadata */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="inline-flex items-center gap-1">
@@ -453,7 +517,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </span>
               {contextSummary.areaHa !== null && (
                 <span className="tabular-nums">
-                  Área: <strong className={isDark ? 'text-slate-200' : 'text-slate-700'}>{formatNumberPtBR(contextSummary.areaHa, 1)} ha</strong>
+                  Área:{' '}
+                  <strong className={isDark ? 'text-slate-200' : 'text-slate-700'}>
+                    {formatNumberPtBR(contextSummary.areaHa, 1)} ha
+                  </strong>
                 </span>
               )}
               <span className="inline-flex items-center gap-1 tabular-nums">
@@ -462,7 +529,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 tabular-nums">
+            <div className="flex items-center gap-3 tabular-nums">
               {contextSummary.selectedSampleName && (
                 <button
                   onClick={() => onUpdateFilter('amostraMode', 'GROUP_AVG')}
@@ -471,16 +538,17 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   Amostra {contextSummary.selectedSampleName} • Voltar à média
                 </button>
               )}
-              <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>
-                {contextSummary.totalFiltered} {contextSummary.totalFiltered === 1 ? 'laudo filtrado' : 'laudos filtrados'}
+              <span>
+                {contextSummary.totalFiltered}{' '}
+                {contextSummary.totalFiltered === 1 ? 'laudo' : 'laudos'}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ETL Hygiene Audit Modal */}
-      {showEtlModal && (
+      {/* Admin-Only ETL Hygiene Audit Modal */}
+      {isAdmin && showEtlModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div
             className={`max-w-lg w-full rounded-2xl border p-5 shadow-2xl ${
@@ -489,10 +557,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 : 'bg-white border-slate-200 text-slate-900'
             }`}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+            <div className="flex items-center justify-between pb-3 border-b border-current/10">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="w-5 h-5 text-emerald-500" />
-                <h3 className="font-bold text-sm">Auditoria ETL & Higienização</h3>
+                <h3 className="font-bold text-sm">Auditoria ETL & Qualidade Analítica</h3>
               </div>
               <button
                 onClick={() => setShowEtlModal(false)}
@@ -502,43 +570,35 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </button>
             </div>
 
-            <div className="mt-4 space-y-3 text-xs">
-              <div className="flex items-center justify-between p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                <span className="font-medium text-emerald-400">Arquivo ativo:</span>
-                <span className="font-bold tabular-nums text-emerald-400">
-                  {etlStats.fileName} ({etlStats.loadedAt})
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 tabular-nums">
-                <div className={`p-3 rounded-xl border ${isDark ? 'border-white/[0.06] bg-white/[0.02]' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className="text-slate-400 text-[11px]">Análises Indexadas</div>
-                  <div className="text-lg font-bold mt-0.5">{etlStats.totalAnalises}</div>
+            <div className="mt-4 space-y-3 text-xs tabular-nums">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl border border-current/10">
+                  <div className="text-slate-400 text-[11px]">Outliers Pecíolo em Quarentena</div>
+                  <div className="text-lg font-bold text-amber-400 mt-0.5">
+                    {etlStats.quarantinedPecioloOutliers}
+                  </div>
                 </div>
-                <div className={`p-3 rounded-xl border ${isDark ? 'border-white/[0.06] bg-white/[0.02]' : 'border-slate-200 bg-slate-50'}`}>
+                <div className="p-3 rounded-xl border border-current/10">
                   <div className="text-slate-400 text-[11px]">Seriais Descartados (&gt;10k)</div>
                   <div className="text-lg font-bold text-[#fb7185] mt-0.5">
                     {etlStats.discardedSerialDates}
                   </div>
                 </div>
-                <div className={`p-3 rounded-xl border ${isDark ? 'border-white/[0.06] bg-white/[0.02]' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className="text-slate-400 text-[11px]">Strings Numéricas Limpas</div>
-                  <div className="text-lg font-bold text-[#22d3ee] mt-0.5">
-                    {etlStats.cleanedNumericStrings}
-                  </div>
+                <div className="p-3 rounded-xl border border-current/10">
+                  <div className="text-slate-400 text-[11px]">Unidade M.O. Padronizada</div>
+                  <div className="text-lg font-bold text-emerald-400 mt-0.5">{etlStats.moUnit}</div>
                 </div>
-                <div className={`p-3 rounded-xl border ${isDark ? 'border-white/[0.06] bg-white/[0.02]' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className="text-slate-400 text-[11px]">Culturas Normalizadas</div>
-                  <div className="text-lg font-bold text-emerald-400 mt-0.5">
-                    {etlStats.normalizedCultures}
+                <div className="p-3 rounded-xl border border-current/10">
+                  <div className="text-slate-400 text-[11px]">Alertas Granulometria (&gt;5%)</div>
+                  <div className="text-lg font-bold text-cyan-400 mt-0.5">
+                    {etlStats.granulometryWarnings}
                   </div>
                 </div>
               </div>
-
-              <div className="text-[11px] text-slate-400 flex items-center gap-1.5 pt-1">
+              <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>
-                  Ajuste automático de escala ÷1000 aplicado em {etlStats.scaledFolhaRecords} laudos foliares.
+                  Base servida via API autenticada isolada por <code>client_id</code>.
                 </span>
               </div>
             </div>
